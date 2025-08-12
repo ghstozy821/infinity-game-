@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chicken Road Adventure Ultimate</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background: radial-gradient(circle at top, #87CEEB, #228B22); /* Cielo a tramonto su foresta */
+            overflow: hidden;
+            font-family: 'Press Start 2P', cursive;
+        }
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+        #game-container {
+            position: relative;
+            width: 800px;
+            height: 1000px;
+            background: linear-gradient(to bottom, #87CEEB 0%, #F5F5DC 15%, #696969 30%, #8B4513 60%, #228B22 85%, #006400 100%);
+            border: 8px solid #FFD700;
+            border-radius: 25px;
+            overflow: hidden;
+            box-shadow: 0 0 60px rgba(255, 215, 0, 0.9), inset 0 0 30px rgba(0, 0, 0, 0.6);
+            perspective: 1000px;
+        }
+        #canvas {
+            width: 100%;
+            height: 100%;
+        }
+        #score {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            color: #FFD700;
+            font-size: 28px;
+            text-shadow: 0 0 8px #000;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            transition: transform 0.3s;
+        }
+        #score img {
+            width: 40px;
+            height: 40px;
+            margin-right: 8px;
+            filter: hue-rotate(90deg) brightness(1.2); /* Dollaro verde cartoon luminoso */
+            animation: coinSpin 2s infinite linear;
+        }
+        #lives {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: #FF4500;
+            font-size: 28px;
+            text-shadow: 0 0 8px #000;
+            z-index: 10;
+        }
+        #power-up {
+            position: absolute;
+            top: 60px;
+            left: 20px;
+            color: #00CED1;
+            font-size: 24px;
+            text-shadow: 0 0 5px #000;
+            z-index: 10;
+            display: none;
+        }
+        #game-over, #win-screen {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0);
+            background: rgba(0, 0, 0, 0.9);
+            color: #fff;
+            padding: 60px;
+            border-radius: 30px;
+            text-align: center;
+            display: none;
+            font-size: 48px;
+            text-shadow: 0 0 25px #ff0000;
+            box-shadow: 0 0 50px rgba(255, 0, 0, 0.9);
+            animation: popIn 0.5s forwards;
+        }
+        #win-screen {
+            background: rgba(0, 128, 0, 0.9);
+            text-shadow: 0 0 25px #00ff00;
+            box-shadow: 0 0 50px rgba(0, 255, 0, 0.9);
+            color: #FFD700;
+            font-size: 52px;
+        }
+        #restart-btn {
+            margin-top: 40px;
+            padding: 20px 50px;
+            font-size: 28px;
+            background: linear-gradient(45deg, #FFD700, #FFA500);
+            border: none;
+            border-radius: 20px;
+            color: #fff;
+            cursor: pointer;
+            transition: transform 0.3s, background 0.3s, box-shadow 0.3s;
+            box-shadow: 0 10px 20px rgba(255, 215, 0, 0.6);
+        }
+        #restart-btn:hover {
+            transform: scale(1.15) translateY(-5px);
+            background: linear-gradient(45deg, #FFA500, #FFD700);
+            box-shadow: 0 15px 30px rgba(255, 165, 0, 0.8);
+        }
+        #instructions {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            color: #fff;
+            font-size: 20px;
+            text-shadow: 0 0 5px #000;
+            z-index: 10;
+        }
+        @keyframes popIn {
+            from { transform: translate(-50%, -50%) scale(0); opacity: 0; }
+            to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+        }
+        @keyframes coinSpin {
+            from { transform: rotateY(0deg); }
+            to { transform: rotateY(360deg); }
+        }
+        @keyframes jump {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-15px); }
+        }
+        @keyframes particle {
+            0% { transform: scale(0); opacity: 1; }
+            100% { transform: scale(2); opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="canvas"></canvas>
+        <div id="score">
+            <img src="https://img.icons8.com/color/48/000000/dollar.png" alt="$">
+            <span id="score-value">0</span>
+        </div>
+        <div id="lives">Vite: <span id="lives-value">3</span></div>
+        <div id="power-up">Power-Up: Nessuno</div>
+        <div id="instructions">Frecce per muoverti. Raggiungi la cima per vincere!</div>
+        <div id="game-over">
+            Game Over!<br>Punteggio: $<span id="final-score">0</span><br>
+            <button id="restart-btn">Riavvia</button>
+        </div>
+        <div id="win-screen">
+            Hai Vinto! 🎉🏆<br>Punteggio: $<span id="win-score">0</span><br>
+            Re del Pollame!
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = 800;
+        canvas.height = 1000;
+
+        // Immagini realistiche
+        const chickenImg = new Image();
+        chickenImg.src = 'https://img.icons8.com/color/96/000000/rooster.png';
+
+        const carImg = new Image();
+        carImg.src = 'https://img.icons8.com/color/96/000000/sports-car.png';
+
+        const truckImg = new Image();
+        truckImg.src = 'https://img.icons8.com/color/96/000000/truck.png';
+
+        const logImg = new Image();
+        logImg.src = 'https://img.icons8.com/color/96/000000/wood.png';
+
+        const powerUpImg = new Image();
+        powerUpImg.src = 'https://img.icons8.com/color/48/000000/star.png'; // Power-up
+
+        // Audio
+        const jumpSound = new Audio('https://www.soundjay.com/buttons/beep-01a.mp3');
+        const hitSound = new Audio('https://www.soundjay.com/misc/crash-01.mp3');
+        const winSound = new Audio('https://www.soundjay.com/human/achievement-01.mp3');
+        const bgMusic = new Audio('https://www.soundjay.com/nature/forest-ambience.mp3');
+        bgMusic.loop = true;
+        bgMusic.volume = 0.3;
+
+        // Variabili
+        let chicken = { x: canvas.width / 2 - 25, y: canvas.height - 60, width: 50, height: 50, speed: 40, jumping: false, invincible: false };
+        let obstacles = [];
+        let powerUps = [];
+        let score = 0;
+        let lives = 3;
+        let gameOver = false;
+        let won = false;
+        let obstacleSpeed = 4;
+        let obstacleFrequency = 50;
+        let powerUpFrequency = 200;
+        let frame = 0;
+        let level = 1;
+        let particles = [];
+
+        // Controlli
+        document.addEventListener('keydown', (e) => {
+            if (gameOver || won) return;
+            if (e.key === 'ArrowLeft' && !chicken.jumping) chicken.x = Math.max(0, chicken.x - chicken.speed);
+            if (e.key === 'ArrowRight' && !chicken.jumping) chicken.x = Math.min(canvas.width - chicken.width, chicken.x + chicken.speed);
+            if (e.key === 'ArrowUp' && !chicken.jumping) {
+                chicken.jumping = true;
+                jumpSound.play();
+                chicken.y -= chicken.speed;
+                score += 150 * level;
+                updateScore();
+                checkWin();
+                setTimeout(() => chicken.jumping = false, 300);
+            }
+            if (e.key === 'ArrowDown' && !chicken.jumping) chicken.y = Math.min(canvas.height - chicken.height, chicken.y + chicken.speed);
+        });
+
+        // Spawn ostacoli
+        function spawnObstacle() {
+            if (gameOver || won) return;
+            const ySections = [100, 200, 300, 400, 500, 600, 700]; // Più sezioni
+            const section = ySections[Math.floor(Math.random() * ySections.length)];
+            const type = Math.random() > 0.85 ? 'truck' : (Math.random() > 0.6 ? 'log' : 'car');
+            const width = type === 'truck' ? 120 : (type === 'log' ? 140 : 90);
+            const height = type === 'truck' ? 60 : (type === 'log' ? 40 : 50);
+            const direction = Math.random() > 0.5 ? 1 : -1;
+            const speed = obstacleSpeed * direction * (type === 'log' ? 0.7 : 1);
+            obstacles.push({ x: direction > 0 ? -width : canvas.width + width, y: section, width, height, speed, type });
+        }
+
+        // Spawn power-up
+        function spawnPowerUp() {
+            if (gameOver || won) return;
+            const y = [100, 200, 300, 400, 500, 600, 700][Math.floor(Math.random() * 7)];
+            powerUps.push({ x: Math.random() * (canvas.width - 40), y, width: 40, height: 40, type: Math.random() > 0.5 ? 'speed' : 'shield' });
+        }
+
+        // Collisioni
+        function detectCollision(obj1, obj2) {
+            return obj1.x < obj2.x + obj2.width &&
+                   obj1.x + obj1.width > obj2.x &&
+                   obj1.y < obj2.y + obj2.height &&
+                   obj1.y + obj1.height > obj2.y;
+        }
+
+        // Aggiorna UI
+        function updateScore() { document.getElementById('score-value').innerText = score; }
+        function updateLives() { document.getElementById('lives-value').innerText = lives; }
+        function updatePowerUp(type) { document.getElementById('power-up').style.display = type ? 'block' : 'none'; document.getElementById('power-up').innerText = `Power-Up: ${type || 'Nessuno'}`; }
+
+        // Vittoria
+        function checkWin() {
+            if (chicken.y <= 0) {
+                won = true;
+                winSound.play();
+                bgMusic.pause();
+                document.getElementById('win-screen').style.display = 'block';
+                setTimeout(resetGame, 5000);
+            }
+        }
+
+        // Game Over
+        function showGameOver() {
+            gameOver = true;
+            hitSound.play();
+            bgMusic.pause();
+            document.getElementById('game-over').style.display = 'block';
+        }
+
+        // Reset
+        function resetGame() {
+            gameOver = false;
+            won = false;
+            document.getElementById('game-over').style.display = 'none';
+            document.getElementById('win-screen').style.display = 'none';
+            chicken.x = canvas.width / 2 - 25;
+            chicken.y = canvas.height - 60;
+            obstacles = [];
+            powerUps = [];
+            score = 0;
+            lives = 3;
+            level = 1;
+            obstacleSpeed = 4;
+            obstacleFrequency = 50;
+            chicken.invincible = false;
+            updateScore();
+            updateLives();
+            updatePowerUp(null);
+            bgMusic.currentTime = 0;
+            bgMusic.play();
+            loop();
+        }
+
+        // Disegna sfondo
+        function drawBackground() {
+            ctx.fillStyle = '#87CEEB';
+            ctx.fillRect(0, 0, canvas.width, 100); // Cielo
+            ctx.fillStyle = '#228B22';
+            ctx.fillRect(0, 0, canvas.width, 50); // Erba cima
+            ctx.fillStyle = '#696969';
+            ctx.fillRect(0, 100, canvas.width, 400); // Strada
+            ctx.fillStyle = '#00BFFF';
+            ctx.fillRect(0, 500, canvas.width, 200); // Fiume
+            ctx.fillStyle = '#8B4513';
+            ctx.fillRect(0, 700, canvas.width, 200); // Terra
+            ctx.fillStyle = '#006400';
+            ctx.fillRect(0, 900, canvas.width, 100); // Erba fondo
+
+            // Linee strada
+            ctx.strokeStyle = '#FFD700';
+            ctx.lineWidth = 6;
+            ctx.setLineDash([25, 20]);
+            for (let i = 1; i < 5; i++) {
+                ctx.beginPath();
+                ctx.moveTo(0, 100 + i * 80);
+                ctx.lineTo(canvas.width, 100 + i * 80);
+                ctx.stroke();
+            }
+            ctx.setLineDash([]);
+        }
+
+        // Disegna particelle (effetti visivi)
+        function drawParticles() {
+            particles.forEach((p, index) => {
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+                p.y += p.speed;
+                p.size *= 0.95;
+                p.opacity -= 0.02;
+                if (p.opacity <= 0) particles.splice(index, 1);
+            });
+        }
+
+        // Loop
+        function loop() {
+            if (gameOver || won) return;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawBackground();
+
+            // Pollo
+            if (chickenImg.complete) {
+                ctx.save();
+                ctx.translate(chicken.x + chicken.width / 2, chicken.y + chicken.height / 2);
+                if (chicken.jumping) ctx.rotate(Math.sin(frame * 0.1) * 0.1);
+                ctx.translate(-chicken.width / 2, -chicken.height / 2);
+                ctx.globalAlpha = chicken.invincible ? 0.5 : 1;
+                ctx.drawImage(chickenImg, 0, 0, chicken.width, chicken.height);
+                ctx.globalAlpha = 1;
+                ctx.restore();
+            } else {
+                ctx.fillStyle = '#ffeb3b';
+                ctx.fillRect(chicken.x, chicken.y, chicken.width, chicken.height);
+            }
+
+            // Ostacoli
+            if (frame % obstacleFrequency === 0) spawnObstacle();
+            obstacles.forEach((obs, index) => {
+                obs.x += obs.speed;
+                if (obs.x < -obs.width || obs.x > canvas.width + obs.width) {
+                    obstacles.splice(index, 1);
+                } else {
+                    let img = carImg;
+                    if (obs.type === 'truck') img = truckImg;
+                    if (obs.type === 'log') img = logImg;
+                    if (img.complete) {
+                        ctx.drawImage(img, obs.x, obs.y, obs.width, obs.height);
+                    } else {
+                        ctx.fillStyle = obs.type === 'log' ? '#8B4513' : '#ff4444';
+                        ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
+                    }
+                    if (!chicken.invincible && detectCollision(chicken, obs)) {
+                        lives--;
+                        updateLives();
+                        chicken.y = canvas.height - 60;
+                        if (lives <= 0) showGameOver();
+                        else {
+                            chicken.invincible = true;
+                            setTimeout(() => chicken.invincible = false, 2000);
+                            for (let i = 0; i < 20; i++) {
+                                particles.push({ x: chicken.x + chicken.width / 2, y: chicken.y + chicken.height / 2, size: Math.random() * 5 + 2, speed: Math.random() * 2 + 1, opacity: 1, color: `hsl(${Math.random() * 360}, 100%, 50%)` });
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Power-up
+            if (frame % powerUpFrequency === 0) spawnPowerUp();
+            powerUps.forEach((pu, index) => {
+                if (powerUpImg.complete) {
+                    ctx.drawImage(powerUpImg, pu.x, pu.y, pu.width, pu.height);
+                } else {
+                    ctx.fillStyle = '#FFD700';
+                    ctx.fillRect(pu.x, pu.y, pu.width, pu.height);
+                }
+                if (detectCollision(chicken, pu)) {
+                    if (pu.type === 'speed') chicken.speed = 60;
+                    if (pu.type === 'shield') chicken.invincible = true;
+                    updatePowerUp(pu.type === 'speed' ? 'Velocità' : 'Scudo');
+                    setTimeout(() => {
+                        if (pu.type === 'speed') chicken.speed = 40;
+                        if (pu.type === 'shield') chicken.invincible = false;
+                        updatePowerUp(null);
+                    }, 5000);
+                    powerUps.splice(index, 1);
+                }
+            });
+
+            // Difficoltà
+            if (score > level * 1500) {
+                level++;
+                obstacleSpeed += 1;
+                obstacleFrequency = Math.max(15, obstacleFrequency - 5);
+                powerUpFrequency = Math.max(150, powerUpFrequency - 10);
+            }
+
+            drawParticles();
+            frame++;
+            requestAnimationFrame(loop);
+        }
+
+        // Avvio
+        chickenImg.onload = () => loop();
+        carImg.onload = () => {};
+        truckImg.onload = () => {};
+        logImg.onload = () => {};
+        powerUpImg.onload = () => {};
+        bgMusic.play();
+        updateLives();
+        loop();
+
+        // Pulsante riavvia
+        document.getElementById('restart-btn').addEventListener('click', resetGame);
+    </script>
+</body>
+</html>
